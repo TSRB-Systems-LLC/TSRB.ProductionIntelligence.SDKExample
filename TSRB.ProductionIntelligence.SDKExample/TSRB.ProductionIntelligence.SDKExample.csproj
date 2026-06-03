@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <PackageReference Include="TSRB.ConsoleUI" Version="1.4.114.633" />
+      <PackageReference Include="TSRB.ProductionIntelligence.Sdk" Version="1.4.114.633" />
+    </ItemGroup>
+
+</Project>
