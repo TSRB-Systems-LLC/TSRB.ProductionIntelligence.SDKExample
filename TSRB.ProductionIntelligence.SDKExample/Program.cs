@@ -1,7 +1,9 @@
 ﻿// See https://aka.ms/new-console-template for more information
 
+using System.Text.Json.Serialization;
 using DustInTheWind.ConsoleTools.Controls.Menus;
 using Microsoft.Extensions.DependencyInjection;
+using Newtonsoft.Json;
 using TSRB.Common;
 using TSRB.ConsoleUI;
 using TSRB.ProductionIntelligence.Sdk;
@@ -71,6 +73,7 @@ namespace TSRB.ProductionIntelligence.SDKExample
             sdkMenu.AddCommandItem("27", "Save Operation Standard", new SaveOperationStandardCommand(client));
             sdkMenu.AddCommandItem("28", "Save Operation", new SaveOperationCommand(client));
             sdkMenu.AddCommandItem("29", "Save Part", new SavePartCommand(client));
+            sdkMenu.AddCommandItem("30", "Create Webhook", new CreateWebhookCommand(client));
             sdkMenu.AddCommandItem("q", "Exit", new ActionCommand(() => exit = true));
 
             while (!exit)

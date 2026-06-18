@@ -39,7 +39,7 @@ public class SaveWorkOrderCommand : AsyncCommand
         
         var workOrderStatus = BlockControlFactory.GetStringControl("Work Order Status");
         workOrderStatus.Display();    
-        workOrder["WorkOrderStatus"] = int.Parse(workOrderStatus.Value);
+        workOrder["Status"] = int.Parse(workOrderStatus.Value);
         
         var wo = await _client.SaveWorkOrder(workOrder);
         if (wo.IsErrorResult())
