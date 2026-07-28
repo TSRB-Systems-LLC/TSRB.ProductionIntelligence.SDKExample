@@ -1,0 +1,1147 @@
+<!doctype html><html><head><meta charset="utf-8"><title>SDK Documentation</title><style>body{font-family:Segoe UI,Arial,sans-serif;line-height:1.45;color:#1f2933;max-width:980px;margin:40px auto;padding:0 32px}h1{font-size:32px;border-bottom:2px solid #2f5597;padding-bottom:10px}h2{font-size:24px;margin-top:32px;border-bottom:1px solid #d9e2ec;padding-bottom:6px}h3{font-size:19px;margin-top:24px}code{font-family:Consolas,monospace;background:#f4f6f8;padding:2px 4px;border-radius:3px}pre{background:#f4f6f8;border:1px solid #d9e2ec;border-radius:6px;padding:14px;overflow:auto}pre code{background:transparent;padding:0}table{border-collapse:collapse;width:100%;margin:14px 0}th,td{border:1px solid #d9e2ec;padding:8px;vertical-align:top}th{background:#edf2f7;text-align:left}blockquote{border-left:4px solid #2f5597;margin:16px 0;padding:8px 16px;background:#f7fafc}hr{border:0;border-top:1px solid #d9e2ec;margin:28px 0}@media print{@page{margin:0.6in}body{max-width:none;margin:0;padding:0}}</style></head><body><h1 id="tsrb.productionintelligence.sdk">TSRB.ProductionIntelligence.Sdk</h1>
+<p>A .NET Standard 2.0 client SDK for the Production Intelligence API. It provides typed access to production records, metadata, resources, resource event tracking, and webhook subscriptions through <code>IProductionIntelligenceClient</code>, plus live push updates over the realtime hub through <code>IProductionIntelligenceRealtimeService</code>.</p>
+<h2 id="requirements">Requirements</h2>
+<ul>
+<li>.NET Standard 2.0 compatible runtime, such as .NET 6+ or .NET Framework 4.6.1+</li>
+<li>A running Production Intelligence API instance</li>
+<li>A valid tenant name and bearer token</li>
+</ul>
+<h2 id="installation">Installation</h2>
+<p>Add a project reference to <code>TSRB.ProductionIntelligence.Sdk.csproj</code>, or reference the published NuGet package when available.</p>
+<hr>
+<h2 id="getting-started">Getting Started</h2>
+<h3 id="registration">Registration</h3>
+<p>Call the <code>AddProductionIntelligenceClient</code> extension method in your <code>IServiceCollection</code> setup:</p>
+<pre><code class="language-csharp">services.AddProductionIntelligenceClient(options =&gt;
+{
+    options.TenantName = &quot;acme&quot;;
+    options.MainUrl    = &quot;https://pi-api.example.com/&quot;;
+    options.BearerToken = &quot;your-bearer-token&quot;;
+});
+</code></pre>
+<p>This registers the SDK client and its named <code>HttpClient</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Registration</th>
+<th>Lifetime</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>IProductionIntelligenceClient</code> → <code>ProductionIntelligenceClient</code></td>
+<td>Singleton</td>
+</tr>
+<tr>
+<td><code>IProductionIntelligenceRealtimeService</code> → <code>ProductionIntelligenceRealtimeService</code></td>
+<td>Singleton</td>
+</tr>
+<tr>
+<td>Named <code>HttpClient</code> named <code>__ProductionIntelligenceClient__</code></td>
+<td>Managed by <code>IHttpClientFactory</code></td>
+</tr>
+</tbody></table>
+<h3 id="injection">Injection</h3>
+<pre><code class="language-csharp">public class MyService
+{
+    private readonly IProductionIntelligenceClient _pi;
+
+    public MyService(IProductionIntelligenceClient pi) =&gt; _pi = pi;
+}
+</code></pre>
+<hr>
+<h2 id="configuration">Configuration</h2>
+<p><code>ProductionIntelligenceOptions</code> has three required properties:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>TenantName</code></td>
+<td><code>string</code></td>
+<td>Tenant identifier included in every API URL path segment</td>
+</tr>
+<tr>
+<td><code>MainUrl</code></td>
+<td><code>string</code></td>
+<td>Base URL of the Production Intelligence API. Include the trailing slash.</td>
+</tr>
+<tr>
+<td><code>BearerToken</code></td>
+<td><code>string</code></td>
+<td>Bearer token sent in the <code>Authorization</code> header on every request</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="result-pattern">Result Pattern</h2>
+<p>Every client method returns <code>Result&lt;T&gt;</code>. This type represents either success or failure without throwing.</p>
+<pre><code class="language-csharp">var result = await _pi.GetOperationById(operationId);
+
+// Pattern match
+result.Match(
+    success: value =&gt; Console.WriteLine(value.Name),
+    fail: ex   =&gt; Console.WriteLine(ex.Message)
+);
+
+// Provide a default on failure
+var record = result.IfFail(defaultRecord);
+
+// Check and unwrap manually
+if (result.IsSuccess)
+    Process(result.Value);
+else
+    Log(result.Exception);
+</code></pre>
+<p>Failures are surfaced as <code>ProblemDetailsException</code> when the API returns a non-success HTTP status, or as a standard <code>Exception</code> for client-side validation errors.</p>
+<hr>
+<h2 id="records">Records</h2>
+<p>Records represent structured business entities (Operation Standards, Work Orders, Operations, Parts). All record methods operate on <code>RecordModel</code>.</p>
+<h3 id="erp-record-concepts">ERP record concepts</h3>
+<p>The SDK exposes separate record schemas for the core ERP-style production entities used by Production Intelligence:</p>
+<table>
+<thead>
+<tr>
+<th>Record schema</th>
+<th>ERP / manufacturing concept</th>
+<th>Typical purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Part</code></td>
+<td>Item, material, SKU, or manufactured component</td>
+<td>Defines the thing being made, consumed, or tracked. Part records usually hold identifiers, descriptions, revision data, and other product attributes.</td>
+</tr>
+<tr>
+<td><code>WorkOrder</code></td>
+<td>Production order, job, or manufacturing order</td>
+<td>Defines the demand to produce a quantity of a part. Work Order records usually hold order numbers, target quantities, due dates, priorities, and links to the part being produced.</td>
+</tr>
+<tr>
+<td><code>Operation</code></td>
+<td>Work order routing step or production activity</td>
+<td>Defines a specific activity to perform for a work order, such as cutting, drilling, welding, inspection, or packaging. Operation records usually hold the operation name, sequence, assigned resource, target quantities, and production state.</td>
+</tr>
+<tr>
+<td><code>OperationStandard</code></td>
+<td>Standard routing step, process template, or reusable operation definition</td>
+<td>Defines the repeatable template for an operation that is performed many times across work orders. Operation Standards usually hold expected cycle time, standard instructions, quality requirements, tooling, skill requirements, and other reusable process data.</td>
+</tr>
+</tbody></table>
+<p>In a typical ERP implementation, Parts, Work Orders, and Operations describe the active production plan: what is being made, which order requires it, and which steps must be performed. Production Intelligence stores each of those as a <code>RecordModel</code> using the schema that matches the record type.</p>
+<p>Operation Standards are different: they are reusable templates for repetitive work. When the same operation is performed repeatedly across many work orders, the Operation Standard defines the stable information for that process. Individual Operation records can then store the work-order-specific execution data while referring to, copying, or aligning with the standard information defined by the Operation Standard.</p>
+<p>This separation keeps master/process data and execution data distinct:</p>
+<table>
+<thead>
+<tr>
+<th>Data type</th>
+<th>Stored on</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Stable process definition, such as expected cycle time, setup instructions, or quality checks</td>
+<td><code>OperationStandard</code></td>
+</tr>
+<tr>
+<td>Order-specific execution details, such as scheduled quantity, actual resource, current status, or runtime production values</td>
+<td><code>Operation</code></td>
+</tr>
+<tr>
+<td>Product identity and attributes</td>
+<td><code>Part</code></td>
+</tr>
+<tr>
+<td>Production demand and order-level planning data</td>
+<td><code>WorkOrder</code></td>
+</tr>
+</tbody></table>
+<h3 id="recordmodel-key-members">RecordModel key members</h3>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Type</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Id</code></td>
+<td><code>RecordId</code></td>
+<td>Guid-based strongly-typed ID. Empty on new records</td>
+</tr>
+<tr>
+<td><code>VersionId</code></td>
+<td><code>RecordVersionId</code></td>
+<td>Long-based version. Empty on new records</td>
+</tr>
+<tr>
+<td><code>RecordSchemaId</code></td>
+<td><code>RecordSchemaId</code></td>
+<td>Auto-populated by <code>Save*</code> methods if empty</td>
+</tr>
+<tr>
+<td><code>Name</code></td>
+<td><code>string</code></td>
+<td>Required on save</td>
+</tr>
+<tr>
+<td><code>Disabled</code> / <code>Deleted</code></td>
+<td><code>bool</code></td>
+<td>Soft-disable / soft-delete flags</td>
+</tr>
+<tr>
+<td><code>UpdatedOn</code> / <code>UpdatedBy</code></td>
+<td><code>DateTime</code> / <code>UserId</code></td>
+<td>Set by the server on save</td>
+</tr>
+</tbody></table>
+<p>Extended (schema-defined) fields are accessed via dictionary indexer:</p>
+<pre><code class="language-csharp">record[&quot;CycleTimeSeconds&quot;] = 45;
+var qty = (int)record[&quot;TargetQuantity&quot;];
+
+// Enumerate all extended fields
+foreach (var (key, value) in record.GetExtendedRecordFields())
+    Console.WriteLine($&quot;{key} = {value}&quot;);
+</code></pre>
+<h3 id="operation-standards">Operation Standards</h3>
+<p>The default extended fields for <code>OperationStandard</code> records are:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>PartRecordId</code></td>
+<td>Related <code>Part</code> record identifier for the part this standard operation produces or processes</td>
+</tr>
+<tr>
+<td><code>SeqNo</code></td>
+<td>Routing or process sequence number</td>
+</tr>
+<tr>
+<td><code>CycleTime</code></td>
+<td>Expected cycle time in milliseconds</td>
+</tr>
+<tr>
+<td><code>SetupTime</code></td>
+<td>Expected setup time in milliseconds</td>
+</tr>
+<tr>
+<td><code>MaterialConveyanceTime</code></td>
+<td>Expected material movement or conveyance time in milliseconds</td>
+</tr>
+<tr>
+<td><code>ProgramName</code></td>
+<td>Machine, CNC, robot, PLC, or process program name</td>
+</tr>
+<tr>
+<td><code>Description</code></td>
+<td>Human-readable description of the standard operation</td>
+</tr>
+</tbody></table>
+<pre><code class="language-csharp">// Fetch by ID
+Result&lt;RecordModel&gt; byId = await _pi.GetOperationStandardById(id);
+
+// Fetch by name
+Result&lt;RecordModel&gt; byName = await _pi.GetOperationStandardByName(&quot;Weld Station A&quot;);
+
+// Query with filtering, sorting, and paging
+var opts = new QueryOptions
+{
+    Filter = new FilterGroup
+    {
+        Operation = &quot;and&quot;,
+        Children  = new IFilter[]
+        {
+            new FilterOption { FieldName = &quot;Name&quot;, Operator = &quot;like&quot;, Value = &quot;Weld&quot; }
+        }
+    },
+    Sort = new[] { new SortOption { FieldName = &quot;Name&quot;, Direction = &quot;asc&quot; } },
+    Skip = 0,
+    Take = 20
+};
+Result&lt;PagedResponse&lt;List&lt;RecordModel&gt;&gt;&gt; page = await _pi.GetOperationStandards(opts);
+
+// Create or update
+var standard = new RecordModel { Name = &quot;Weld Station A&quot; };
+standard[&quot;PartRecordId&quot;] = partRecordId;
+standard[&quot;SeqNo&quot;] = 10;
+standard[&quot;CycleTime&quot;] = 45000;
+standard[&quot;SetupTime&quot;] = 300000;
+standard[&quot;MaterialConveyanceTime&quot;] = 15000;
+standard[&quot;ProgramName&quot;] = &quot;WELD-A-001&quot;;
+standard[&quot;Description&quot;] = &quot;Primary MIG welding station&quot;;
+Result&lt;RecordModel&gt; saved = await _pi.SaveOperationStandard(standard);
+</code></pre>
+<h3 id="work-orders">Work Orders</h3>
+<p>The default extended fields for <code>WorkOrder</code> records are:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>PartRecordId</code></td>
+<td>Related <code>Part</code> record identifier for the part being produced</td>
+</tr>
+<tr>
+<td><code>ReleaseDate</code></td>
+<td>Work order release date as an ISO date string</td>
+</tr>
+<tr>
+<td><code>ExpectedCompleteDate</code></td>
+<td>Expected completion date as an ISO date string</td>
+</tr>
+<tr>
+<td><code>Status</code></td>
+<td>Work order status: <code>0</code> = Firm, <code>1</code> = Released, <code>2</code> = Completed, <code>3</code> = Cancelled</td>
+</tr>
+</tbody></table>
+<pre><code class="language-csharp">Result&lt;RecordModel&gt; byId   = await _pi.GetWorkOrderById(id);
+Result&lt;RecordModel&gt; byName = await _pi.GetWorkOrderByName(&quot;WO-2024-001&quot;);
+Result&lt;PagedResponse&lt;List&lt;RecordModel&gt;&gt;&gt; page = await _pi.GetWorkOrders(queryOptions);
+
+var workOrder = new RecordModel { Name = &quot;WO-2024-001&quot; };
+workOrder[&quot;PartRecordId&quot;] = partRecordId;
+workOrder[&quot;ReleaseDate&quot;] = DateTime.UtcNow.ToString(&quot;O&quot;);
+workOrder[&quot;ExpectedCompleteDate&quot;] = DateTime.UtcNow.AddDays(7).ToString(&quot;O&quot;);
+workOrder[&quot;Status&quot;] = 1;
+
+Result&lt;RecordModel&gt; saved = await _pi.SaveWorkOrder(workOrder);
+</code></pre>
+<h3 id="operations">Operations</h3>
+<p>The default extended fields for <code>Operation</code> records are:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>PartRecordId</code></td>
+<td>Related <code>Part</code> record identifier</td>
+</tr>
+<tr>
+<td><code>OperationStandardRecordId</code></td>
+<td>Related <code>OperationStandard</code> template identifier</td>
+</tr>
+<tr>
+<td><code>WorkOrderRecordId</code></td>
+<td>Related <code>WorkOrder</code> record identifier</td>
+</tr>
+<tr>
+<td><code>ResourceUid</code></td>
+<td>Resource assigned to execute the operation</td>
+</tr>
+<tr>
+<td><code>Quantity</code></td>
+<td>Quantity planned or required for this operation</td>
+</tr>
+<tr>
+<td><code>Status</code></td>
+<td>Operation status: <code>0</code> = Queued, <code>1</code> = Scheduled, <code>2</code> = Completed, <code>3</code> = Cancelled</td>
+</tr>
+<tr>
+<td><code>StartDate</code></td>
+<td>Planned or actual start date as an ISO date string</td>
+</tr>
+<tr>
+<td><code>EndDate</code></td>
+<td>Planned or actual end date as an ISO date string</td>
+</tr>
+</tbody></table>
+<pre><code class="language-csharp">Result&lt;RecordModel&gt; byId   = await _pi.GetOperationById(id);
+Result&lt;RecordModel&gt; byName = await _pi.GetOperationByName(&quot;Drill Holes&quot;);
+Result&lt;PagedResponse&lt;List&lt;RecordModel&gt;&gt;&gt; page = await _pi.GetOperations(queryOptions);
+
+var operation = new RecordModel { Name = &quot;Drill Holes&quot; };
+operation[&quot;PartRecordId&quot;] = partRecordId;
+operation[&quot;OperationStandardRecordId&quot;] = operationStandardRecordId;
+operation[&quot;WorkOrderRecordId&quot;] = workOrderRecordId;
+operation[&quot;ResourceUid&quot;] = resourceUid;
+operation[&quot;Quantity&quot;] = 100;
+operation[&quot;Status&quot;] = 1;
+operation[&quot;StartDate&quot;] = DateTime.UtcNow.ToString(&quot;O&quot;);
+operation[&quot;EndDate&quot;] = DateTime.UtcNow.AddHours(2).ToString(&quot;O&quot;);
+
+Result&lt;RecordModel&gt; saved = await _pi.SaveOperation(operation);
+</code></pre>
+<h3 id="parts">Parts</h3>
+<p>The default extended fields for <code>Part</code> records are:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Description</code></td>
+<td>Human-readable part description</td>
+</tr>
+<tr>
+<td><code>UnitOfMeasure</code></td>
+<td>Stocking or production unit, such as <code>EA</code>, <code>KG</code>, or <code>M</code></td>
+</tr>
+<tr>
+<td><code>Category</code></td>
+<td>Product family, material group, or other part classification</td>
+</tr>
+</tbody></table>
+<pre><code class="language-csharp">Result&lt;RecordModel&gt; byId   = await _pi.GetPartById(id);
+Result&lt;RecordModel&gt; byName = await _pi.GetPartByName(&quot;Bracket-Left&quot;);
+Result&lt;PagedResponse&lt;List&lt;RecordModel&gt;&gt;&gt; page = await _pi.GetParts(queryOptions);
+
+var part = new RecordModel { Name = &quot;Bracket-Left&quot; };
+part[&quot;Description&quot;] = &quot;Left-side mounting bracket&quot;;
+part[&quot;UnitOfMeasure&quot;] = &quot;EA&quot;;
+part[&quot;Category&quot;] = &quot;Fabricated Components&quot;;
+
+Result&lt;RecordModel&gt; saved = await _pi.SavePart(part);
+</code></pre>
+<h3 id="save-validation">Save validation</h3>
+<p><code>Save*</code> methods perform client-side validation before sending the request:</p>
+<ul>
+<li><code>Name</code> must not be null or whitespace.</li>
+<li>All extended field keys must exist in the record&#39;s schema definition. Unknown field names return a faulted <code>Result</code> before any HTTP call is made.</li>
+</ul>
+<hr>
+<h2 id="metadata">Metadata</h2>
+<p>Metadata represents configurable lookup values: Machine States, Reject Reasons, and Operators. All metadata methods operate on <code>MetadataModel</code>.</p>
+<h3 id="metadatamodel-key-members">MetadataModel key members</h3>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Type</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Id</code></td>
+<td><code>MetadataId</code></td>
+<td>Guid-based strongly-typed ID</td>
+</tr>
+<tr>
+<td><code>VersionId</code></td>
+<td><code>MetadataVersionId</code></td>
+<td>Long-based version</td>
+</tr>
+<tr>
+<td><code>MetadataSchemaId</code></td>
+<td><code>MetadataSchemaId</code></td>
+<td>Auto-populated by <code>Add*</code> methods</td>
+</tr>
+<tr>
+<td><code>Name</code></td>
+<td><code>string</code></td>
+<td>Display name of the entry</td>
+</tr>
+<tr>
+<td><code>CategoryValues</code></td>
+<td><code>Dictionary&lt;CategoryDefinitionId, string&gt;</code></td>
+<td>Optional category tagging</td>
+</tr>
+</tbody></table>
+<h3 id="machine-states">Machine States</h3>
+<p>The default extended fields for <code>MachineState</code> metadata are:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>IsModal</code></td>
+<td>Whether the state remains active until another state is started</td>
+</tr>
+<tr>
+<td><code>ForegroundColor</code></td>
+<td>Text color as a hex color string, such as <code>#FFFFFF</code></td>
+</tr>
+<tr>
+<td><code>BackgroundColor</code></td>
+<td>Background color as a hex color string, such as <code>#008000</code></td>
+</tr>
+<tr>
+<td><code>StateName</code></td>
+<td>Machine state name used for display or integrations</td>
+</tr>
+</tbody></table>
+<pre><code class="language-csharp">// All states in the tenant
+Result&lt;List&lt;MetadataModel&gt;&gt; all = await _pi.GetAllStates();
+
+// Single state lookup by name
+Result&lt;MetadataModel&gt; running = await _pi.GetStateByName(&quot;Running&quot;);
+
+// Only states associated with a specific resource
+Result&lt;List&lt;MetadataModel&gt;&gt; forResource = await _pi.GetStatesForResourceAssociation(resourceUid);
+
+// Create / update states (batch upsert)
+var newStates = new List&lt;MetadataModel&gt;
+{
+    new()
+    {
+        Name = &quot;Running&quot;,
+        [&quot;IsModal&quot;] = true,
+        [&quot;ForegroundColor&quot;] = &quot;#FFFFFF&quot;,
+        [&quot;BackgroundColor&quot;] = &quot;#008000&quot;,
+        [&quot;StateName&quot;] = &quot;Running&quot;
+    },
+    new()
+    {
+        Name = &quot;Idle&quot;,
+        [&quot;IsModal&quot;] = true,
+        [&quot;ForegroundColor&quot;] = &quot;#000000&quot;,
+        [&quot;BackgroundColor&quot;] = &quot;#FFFF00&quot;,
+        [&quot;StateName&quot;] = &quot;Idle&quot;
+    },
+    new()
+    {
+        Name = &quot;Maintenance&quot;,
+        [&quot;IsModal&quot;] = true,
+        [&quot;ForegroundColor&quot;] = &quot;#FFFFFF&quot;,
+        [&quot;BackgroundColor&quot;] = &quot;#0000FF&quot;,
+        [&quot;StateName&quot;] = &quot;Maintenance&quot;
+    }
+};
+Result&lt;List&lt;MetadataModel&gt;&gt; added = await _pi.AddStates(newStates);
+
+// Resource associations — which states are assigned to which resource
+Result&lt;List&lt;MetadataResourceAssignmentModel&gt;&gt; assocs = await _pi.GetStateAssociations(resourceUid);
+
+// Assign states to a resource
+var assignments = new List&lt;MetadataResourceAssignmentModel&gt;
+{
+    new() { ResourceUid = resourceUid, MetadataId = runningStateId }
+};
+Result&lt;List&lt;MetadataResourceAssignmentModel&gt;&gt; saved = await _pi.AddStateAssociations(resourceUid, assignments);
+</code></pre>
+<h3 id="reject-reasons">Reject Reasons</h3>
+<p>Reject reasons are stored as <code>MachineRejectPart</code> metadata. The default extended fields are:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ForegroundColor</code></td>
+<td>Text color as a hex color string, such as <code>#FFFFFF</code></td>
+</tr>
+<tr>
+<td><code>BackgroundColor</code></td>
+<td>Background color as a hex color string, such as <code>#FF0000</code></td>
+</tr>
+<tr>
+<td><code>Name</code></td>
+<td>Reject reason name used for display or integrations</td>
+</tr>
+</tbody></table>
+<pre><code class="language-csharp">Result&lt;List&lt;MetadataModel&gt;&gt; all        = await _pi.GetAllRejectReasons();
+Result&lt;List&lt;MetadataModel&gt;&gt; forRes     = await _pi.GetRejectReasonsForResourceAssociation(resourceUid);
+
+var rejectList = new List&lt;MetadataModel&gt;
+{
+    new()
+    {
+        Name = &quot;Dimensional Defect&quot;,
+        [&quot;ForegroundColor&quot;] = &quot;#FFFFFF&quot;,
+        [&quot;BackgroundColor&quot;] = &quot;#FF0000&quot;,
+        [&quot;Name&quot;] = &quot;Dimensional Defect&quot;
+    }
+};
+Result&lt;List&lt;MetadataModel&gt;&gt; added = await _pi.AddRejectReasons(rejectList);
+
+Result&lt;List&lt;MetadataResourceAssignmentModel&gt;&gt; assocs = await _pi.GetRejectAssociations(resourceUid);
+Result&lt;List&lt;MetadataResourceAssignmentModel&gt;&gt; saved  = await _pi.AddRejectAssociations(resourceUid, assignmentList);
+</code></pre>
+<h3 id="machine-good-parts">Machine Good Parts</h3>
+<p>The default extended fields for <code>MachineGoodPart</code> metadata are:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ForegroundColor</code></td>
+<td>Text color as a hex color string, such as <code>#FFFFFF</code></td>
+</tr>
+<tr>
+<td><code>BackgroundColor</code></td>
+<td>Background color as a hex color string, such as <code>#008000</code></td>
+</tr>
+<tr>
+<td><code>Name</code></td>
+<td>Good-part metadata name used for display or integrations</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>The current SDK does not expose dedicated <code>MachineGoodPart</code> metadata methods. Good part production is recorded with <code>AddGoodPartsToResource</code> in the Resource Events section.</p>
+</blockquote>
+<h3 id="custom-events">Custom Events</h3>
+<p>The default extended fields for <code>CustomEvent</code> metadata are:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>EventName</code></td>
+<td>Custom event name used for display or integrations</td>
+</tr>
+<tr>
+<td><code>DataType</code></td>
+<td>Value type expected for the custom event payload</td>
+</tr>
+</tbody></table>
+<p><code>DataType</code> values are:</p>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Type</th>
+<th>Expected format</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0</code></td>
+<td>String</td>
+<td>Text value</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>Integer</td>
+<td>Whole number</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>Decimal</td>
+<td>Decimal number</td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td>Boolean</td>
+<td><code>true</code> or <code>false</code></td>
+</tr>
+<tr>
+<td><code>4</code></td>
+<td>Guid</td>
+<td>GUID string</td>
+</tr>
+<tr>
+<td><code>5</code></td>
+<td>DateTime</td>
+<td>ISO date/time string</td>
+</tr>
+<tr>
+<td><code>6</code></td>
+<td>TimeSpan</td>
+<td>Human-readable duration string</td>
+</tr>
+<tr>
+<td><code>7</code></td>
+<td>Color</td>
+<td>Hex color string, such as <code>#008000</code></td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>The current SDK does not expose dedicated <code>CustomEvent</code> metadata methods.</p>
+</blockquote>
+<h3 id="operators">Operators</h3>
+<p>The default extended fields for <code>Operator</code> metadata are:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Identifier</code></td>
+<td>Operator badge, employee number, or external system identifier</td>
+</tr>
+<tr>
+<td><code>Name</code></td>
+<td>Operator name used for display or integrations</td>
+</tr>
+</tbody></table>
+<pre><code class="language-csharp">Result&lt;List&lt;MetadataModel&gt;&gt; operators = await _pi.GetOperators();
+
+Result&lt;MetadataModel&gt; jane = await _pi.GetOperatorByName(&quot;Jane Smith&quot;);
+
+var newOps = new List&lt;MetadataModel&gt;
+{
+    new()
+    {
+        Name = &quot;Jane Smith&quot;,
+        [&quot;Identifier&quot;] = &quot;EMP-1001&quot;,
+        [&quot;Name&quot;] = &quot;Jane Smith&quot;
+    },
+    new()
+    {
+        Name = &quot;John Doe&quot;,
+        [&quot;Identifier&quot;] = &quot;EMP-1002&quot;,
+        [&quot;Name&quot;] = &quot;John Doe&quot;
+    }
+};
+Result&lt;List&lt;MetadataModel&gt;&gt; added = await _pi.AddOperators(newOps);
+</code></pre>
+<hr>
+<h2 id="resources">Resources</h2>
+<p>Resources represent physical machines or work cells.</p>
+<h3 id="resourcemodel-key-members">ResourceModel key members</h3>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Type</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Uid</code></td>
+<td><code>ResourceUid</code></td>
+<td>Primary Guid-based identifier</td>
+</tr>
+<tr>
+<td><code>Id</code></td>
+<td><code>ResourceId</code></td>
+<td>String-based human-readable ID</td>
+</tr>
+<tr>
+<td><code>TypeId</code> / <code>TypeName</code></td>
+<td><code>ResourceTypeId</code> / <code>ResourceTypeName</code></td>
+<td>Resource category</td>
+</tr>
+<tr>
+<td><code>Name</code> / <code>Description</code></td>
+<td><code>string</code></td>
+<td>Display fields</td>
+</tr>
+<tr>
+<td><code>TimeZoneId</code></td>
+<td><code>string</code></td>
+<td>IANA time zone identifier</td>
+</tr>
+<tr>
+<td><code>Disabled</code> / <code>Deleted</code></td>
+<td><code>bool</code></td>
+<td>Soft-disable / soft-delete flags</td>
+</tr>
+</tbody></table>
+<pre><code class="language-csharp">Result&lt;List&lt;ResourceModel&gt;&gt; resources = await _pi.GetResources();
+
+Result&lt;ResourceModel&gt; byUid  = await _pi.GetResourceByUid(resourceUid);
+Result&lt;ResourceModel&gt; byId   = await _pi.GetResourceById(new ResourceId(&quot;MILL-01&quot;));
+Result&lt;ResourceModel&gt; byName = await _pi.GetResourceByName(&quot;Mill 01&quot;);
+</code></pre>
+<blockquote>
+<p>Resources are read-only through this SDK. Creation and updates are handled through the Production Intelligence administration UI or a separate administrative API.</p>
+</blockquote>
+<hr>
+<h2 id="resource-events">Resource Events</h2>
+<p>Resource events record what is happening on a machine at a given point in time. All event methods accept a <code>timestamp</code> parameter — pass the actual time the event occurred, not the current wall-clock time, to support backfill scenarios.</p>
+<h3 id="attach--detach-operation">Attach / Detach Operation</h3>
+<p>Associates or removes an operation from a resource, marking the start of a production run.</p>
+<pre><code class="language-csharp">Result&lt;ResourceAttachOperationEvent&gt; attached = await _pi.AttachOperationToResource(
+    resourceUid : machineUid,
+    operationId : drillHolesOpId,
+    timestamp   : DateTime.UtcNow);
+
+Result&lt;ResourceDetachOperationEvent&gt; detached = await _pi.DetachOperationToResource(
+    resourceUid : machineUid,
+    operationId : drillHolesOpId,
+    timestamp   : DateTime.UtcNow);
+</code></pre>
+<h3 id="operator-login--logout">Operator Login / Logout</h3>
+<p>Records when an operator starts or ends a shift on a resource.</p>
+<pre><code class="language-csharp">Result&lt;ResourceOperatorLoginEvent&gt; login = await _pi.LoginOperatorToResource(
+    resourceUid : machineUid,
+    operatorId  : janeSmithId,
+    timestamp   : DateTime.UtcNow);
+
+Result&lt;ResourceOperatorLogoutEvent&gt; logout = await _pi.LogoutOperatorToResource(
+    resourceUid : machineUid,
+    operatorId  : janeSmithId,
+    timestamp   : DateTime.UtcNow);
+</code></pre>
+<h3 id="part-counts">Part Counts</h3>
+<p>Records good or rejected parts produced by a resource.</p>
+<pre><code class="language-csharp">// Good parts
+Result&lt;ResourcePartCompletedEvent&gt; good = await _pi.AddGoodPartsToResource(
+    resourceUid : machineUid,
+    count       : 10,
+    timestamp   : DateTime.UtcNow);
+
+// Reject parts — requires a reject reason
+Result&lt;ResourcePartCompletedEvent&gt; bad = await _pi.AddRejectPartsToResource(
+    resourceUid : machineUid,
+    count       : 2,
+    rejectId    : dimensionalRejectId,
+    timestamp   : DateTime.UtcNow);
+</code></pre>
+<h3 id="change-state">Change State</h3>
+<p>Transitions a resource into a new machine state (e.g. Running, Idle, Maintenance).</p>
+<pre><code class="language-csharp">Result&lt;ResourceStateStartEvent&gt; stateChange = await _pi.ChangeStateOfResource(
+    resourceUid : machineUid,
+    stateId     : maintenanceStateId,
+    timestamp   : DateTime.UtcNow);
+</code></pre>
+<h3 id="read-the-current-event">Read the Current Event</h3>
+<p><code>GetCurrentResourceEventOfType</code> returns the most recent event of a given type for a resource — for example the machine&#39;s current state, its currently attached operation, or the shift that is running now. The <code>eventKey</code> is the same string every event model exposes through its <code>EventKey</code> property (see <a href="#event-keys">Event Keys</a>).</p>
+<pre><code class="language-csharp">Result&lt;IResourceEvent&gt; current = await _pi.GetCurrentResourceEventOfType(
+    resourceUid : machineUid,
+    eventKey    : &quot;MachineState|ResourceStateStart&quot;);
+
+if (!current.IsFaulted &amp;&amp; current.Value != null)
+{
+    IResourceEvent evt = current.Value;
+    Console.WriteLine($&quot;{evt.EventKey} at {evt.EventTime:u} (id {evt.Id})&quot;);
+
+    // The value is the concrete event type behind the interface — cast to read its members.
+    if (evt is ResourceStateStartEvent stateStart)
+    {
+        // e.g. inspect stateStart.StateMetadataId / stateStart.EventEndTime
+    }
+}
+</code></pre>
+<p>The result&#39;s <code>Value</code> is <code>null</code> when the resource has never raised that event type — a successful call, not a fault. The returned instance is the concrete event class (<code>ResourceStateStartEvent</code>, <code>ResourceAttachOperationEvent</code>, …) surfaced through the <code>IResourceEvent</code> interface, so pattern-match or cast to reach type-specific members.</p>
+<hr>
+<h2 id="realtime-service">Realtime Service</h2>
+<p><code>IProductionIntelligenceRealtimeService</code> maintains a live SignalR connection to the Production Intelligence realtime hub (<code>{MainUrl}/realtime</code>) and lets you subscribe to pushed updates. It mirrors the web client: it caches the latest value for each subscribed path, and — most importantly — it <strong>automatically reconnects and re-subscribes to everything you were watching</strong> if the connection drops, so your callbacks keep firing without any action on your part. That reconnect/resubscribe handling is the main reason to use <code>IProductionIntelligenceRealtimeService</code> instead of a raw <code>HubConnection</code>.</p>
+<h3 id="injection">Injection</h3>
+<p><code>AddProductionIntelligenceClient</code> registers <code>IProductionIntelligenceRealtimeService</code> as a singleton. It uses the same <code>ProductionIntelligenceOptions</code> (<code>MainUrl</code>, <code>TenantName</code>, <code>BearerToken</code>) as the API client.</p>
+<pre><code class="language-csharp">public class LiveDashboard
+{
+    private readonly IProductionIntelligenceRealtimeService _realtime;
+
+    public LiveDashboard(IProductionIntelligenceRealtimeService realtime) =&gt; _realtime = realtime;
+}
+</code></pre>
+<h3 id="connection-lifecycle">Connection lifecycle</h3>
+<pre><code class="language-csharp">await _realtime.StartAsync();   // opens the connection (safe to call once)
+// ... subscribe and receive updates ...
+await _realtime.StopAsync();    // closes the connection
+</code></pre>
+<p>Subscriptions may be added before or after <code>StartAsync</code> — anything added before the socket is open is registered as soon as it connects. <code>ProductionIntelligenceRealtimeService</code> implements <code>IAsyncDisposable</code>.</p>
+<p><code>StartAsync</code> <strong>retries the initial connect</strong> (with capped backoff) until the server is reachable or the <code>CancellationToken</code> you pass cancels — so it will block until connected. Pass a token with a timeout if you want a bounded wait. <code>StopAsync</code> / <code>DisposeAsync</code> stop the connection without any further reconnect attempts.</p>
+<h3 id="subscriptions">Subscriptions</h3>
+<p>Each subscribe method returns an <code>IDisposable</code>; dispose it to stop receiving updates. The service registers with the hub on the first subscriber for a path/value and unregisters when the last one is disposed. When you subscribe it immediately replays the latest cached value for that path (if any), so a new subscriber does not have to wait for the next push.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Receives</th>
+<th>Callback payload</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SubscribeForContainerUpdates(path, cb)</code></td>
+<td>the child-container list for a container path</td>
+<td><code>RealtimeContainerUpdate</code></td>
+</tr>
+<tr>
+<td><code>SubscribeForRecordUpdates(path, cb)</code></td>
+<td>property value updates for a record path</td>
+<td><code>RealtimeRecordUpdate</code></td>
+</tr>
+<tr>
+<td><code>SubscribeForEntityUpdates(entityType, cb)</code></td>
+<td>entity-type change notifications</td>
+<td><code>JObject</code> (raw)</td>
+</tr>
+<tr>
+<td><code>SubscribeForEventUpdates(resourceUid, eventKey, cb)</code></td>
+<td>raw resource events (same <code>EventKey</code> values as <a href="#event-keys">Webhooks</a>)</td>
+<td><code>JObject</code> (raw)</td>
+</tr>
+</tbody></table>
+<p>Callbacks are <code>Func&lt;T, Task&gt;</code>, invoked as updates arrive on the connection.</p>
+<h3 id="update-models">Update models</h3>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Members</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RealtimeContainerUpdate</code></td>
+<td><code>ContainerPath</code> (<code>string</code>), <code>ChildContainers</code> (<code>List&lt;string&gt;</code>)</td>
+</tr>
+<tr>
+<td><code>RealtimeRecordUpdate</code></td>
+<td><code>Path</code> (<code>string</code>), <code>Properties</code> (<code>List&lt;RealtimeProperty&gt;</code>)</td>
+</tr>
+<tr>
+<td><code>RealtimeProperty</code></td>
+<td><code>PropertyName</code> (<code>string</code>), <code>Value</code> (<code>object</code>), <code>Timestamp</code> (<code>DateTime</code>)</td>
+</tr>
+</tbody></table>
+<h3 id="navigating-the-container-tree">Navigating the container tree</h3>
+<p>Realtime data is organized as a tree of container paths, for example <code>/{tenantUid}/Resources/{resourceUid}/Metrics/...</code>. Subscribing to a container path replays that container&#39;s current child paths, which is how you discover and walk the structure. Subscribe to the root (<code>&quot;&quot;</code>) to list the top-level containers, then drill into a child path.</p>
+<pre><code class="language-csharp">await _realtime.StartAsync();
+
+IDisposable handle = await _realtime.SubscribeForContainerUpdates(&quot;&quot;, update =&gt;
+{
+    foreach (var child in update.ChildContainers)
+        Console.WriteLine(child);   // e.g. &quot;/{tenantUid}&quot;
+
+    return Task.CompletedTask;
+});
+</code></pre>
+<h3 id="watching-a-records-values">Watching a record&#39;s values</h3>
+<pre><code class="language-csharp">IDisposable sub = await _realtime.SubscribeForRecordUpdates(
+    $&quot;/{tenantUid}/Resources/{resourceUid}/Events/MachineState|ResourceStateStart&quot;,
+    update =&gt;
+    {
+        foreach (var prop in update.Properties)
+            Console.WriteLine($&quot;{prop.PropertyName} = {prop.Value}&quot;);
+
+        return Task.CompletedTask;
+    });
+
+// later — stop watching this value
+sub.Dispose();
+</code></pre>
+<h3 id="reconnect-resilience">Reconnect resilience</h3>
+<p>The service is built to survive outages without losing subscriptions:</p>
+<ul>
+<li><strong>Reconnects forever.</strong> It uses a custom retry policy (backoff <code>0, 2, 5, 10</code>, then <code>30s</code>) that never gives up, unlike SignalR&#39;s default policy which stops after ~4 attempts. A long outage will not permanently kill the connection.</li>
+<li><strong>Re-registers everything on reconnect.</strong> When the socket comes back, the service re-registers <strong>every</strong> active subscription — all container paths, record paths, entity types, and resource-event subscriptions — before updates resume, so no callbacks are lost.</li>
+<li><strong>Tolerates partial failures.</strong> Each re-registration is isolated; a single send that fails mid-reconnect does not abandon the rest, and is retried on the next reconnect pass.</li>
+<li><strong>Recovers from a full close.</strong> If the connection ever ends up completely closed without an intentional stop, the service reconnects from scratch and resubscribes.</li>
+<li><strong>Retries the initial connect</strong> (see <a href="#connection-lifecycle">Connection lifecycle</a>).</li>
+</ul>
+<p>Subscriptions made while the connection is temporarily down are registered on the next successful (re)connect. An intentional <code>StopAsync</code> / <code>DisposeAsync</code> suppresses all of the above — the connection is not resurrected.</p>
+<hr>
+<h2 id="webhooks">Webhooks</h2>
+<p>Webhooks let Production Intelligence post encrypted event payloads to an external endpoint. The SDK can create subscriptions, update subscriptions, and decrypt received webhook content.</p>
+<h3 id="event-keys">Event Keys</h3>
+<p>Each <code>WebhookSubscriptionInfo</code> subscribes to an event by its <code>EventKey</code>. Resource event models expose their key through the <code>EventKey</code> property.</p>
+<table>
+<thead>
+<tr>
+<th>Event model</th>
+<th>Event key</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ResourceAttachOperationEvent</code></td>
+<td><code>Operation|ResourceAttachOperation</code></td>
+</tr>
+<tr>
+<td><code>ResourceDetachOperationEvent</code></td>
+<td><code>Operation|ResourceDetachOperation</code></td>
+</tr>
+<tr>
+<td><code>ResourceOperatorLoginEvent</code></td>
+<td><code>Operator|ResourceOperatorLogin</code></td>
+</tr>
+<tr>
+<td><code>ResourceOperatorLogoutEvent</code></td>
+<td><code>Operator|ResourceOperatorLogout</code></td>
+</tr>
+<tr>
+<td><code>ResourcePartCompletedEvent</code></td>
+<td><code>PartCount|ResourcePartCompleted</code></td>
+</tr>
+<tr>
+<td><code>ResourceStateStartEvent</code></td>
+<td><code>MachineState|ResourceStateStart</code></td>
+</tr>
+</tbody></table>
+<h3 id="create-a-subscription">Create a Subscription</h3>
+<p><code>CreateWebhookSubscription</code> sends a full <code>WebhookDefinitionModel</code> to the API. <code>EventSubscriptions</code> is a JSON-wrapped list of <code>WebhookSubscriptionInfo</code> entries.</p>
+<pre><code class="language-csharp">var webhook = new WebhookDefinitionModel
+{
+    Name = &quot;MES Resource Events&quot;,
+    DestinationUrl = &quot;https://mes.example.com/pi/webhooks&quot;,
+    AllowCertificateError = false,
+    EventSubscriptions = new Json&lt;List&lt;WebhookSubscriptionInfo&gt;&gt;(
+        new List&lt;WebhookSubscriptionInfo&gt;
+        {
+            new()
+            {
+                EventKey = &quot;MachineState|ResourceStateStart&quot;,
+                QueryOptions = new QueryOptions()
+            },
+            new()
+            {
+                EventKey = &quot;PartCount|ResourcePartCompleted&quot;,
+                QueryOptions = new QueryOptions()
+            }
+        })
+};
+
+Result&lt;WebhookDefinitionModel&gt; created = await _pi.CreateWebhookSubscription(webhook);
+</code></pre>
+<h3 id="update-a-subscription">Update a Subscription</h3>
+<p><code>UpdateWebhookSubscription</code> applies a partial subscription update. Use <code>AddEventSubscriptions</code> for new event keys and <code>RemoveEventSubscriptions</code> for event keys to remove.</p>
+<pre><code class="language-csharp">var update = new WebhookUpdateDefinitionModel
+{
+    Id = webhookId,
+    Name = &quot;MES Resource Events&quot;,
+    DestinationUrl = &quot;https://mes.example.com/pi/webhooks&quot;,
+    AllowCertificateError = false,
+    AddEventSubscriptions = new List&lt;WebhookSubscriptionInfo&gt;
+    {
+        new()
+        {
+            EventKey = &quot;Operation|ResourceAttachOperation&quot;,
+            QueryOptions = new QueryOptions()
+        }
+    },
+    RemoveEventSubscriptions = new List&lt;string&gt;
+    {
+        &quot;Operator|ResourceOperatorLogout&quot;
+    },
+    Disabled = false,
+    Deleted = false
+};
+
+Result&lt;WebhookDefinitionModel&gt; updated = await _pi.UpdateWebhookSubscription(update);
+</code></pre>
+<h3 id="decrypt-webhook-content">Decrypt Webhook Content</h3>
+<p>Webhook delivery content is encrypted. Pass the webhook definition ID and encrypted content string to <code>GetContent&lt;T&gt;</code> to fetch the webhook public key if needed, decrypt the content, and deserialize the payload.</p>
+<pre><code class="language-csharp">Result&lt;ResourceStateStartEvent&gt; eventContent = await _pi.GetContent&lt;ResourceStateStartEvent&gt;(
+    webhookId,
+    encryptedWebhookContent);
+
+eventContent.IfSuccess(evt =&gt;
+{
+    Console.WriteLine($&quot;{evt.ResourceUid} entered state {evt.StateMetadataId} at {evt.EventTime:O}&quot;);
+});
+</code></pre>
+<p><code>GetContent&lt;T&gt;</code> caches the webhook public key after the first lookup. API failures while fetching the key are returned as a faulted <code>Result&lt;T&gt;</code>.</p>
+<hr>
+<h2 id="querying-records">Querying Records</h2>
+<p><code>QueryOptions</code> controls filtering, sorting, and paging for all <code>Get*s</code> / list methods.</p>
+<pre><code class="language-csharp">var opts = new QueryOptions
+{
+    // Filter: AND of two conditions
+    Filter = new FilterGroup
+    {
+        Operation = &quot;and&quot;,
+        Children  = new IFilter[]
+        {
+            new FilterOption { FieldName = &quot;Name&quot;,     Operator = &quot;like&quot;, Value = &quot;Weld&quot; },
+            new FilterOption { FieldName = &quot;Disabled&quot;, Operator = &quot;=&quot;,    Value = false  }
+        }
+    },
+
+    // Sort by Name ascending, then UpdatedOn descending
+    Sort = new[]
+    {
+        new SortOption { FieldName = &quot;Name&quot;,      Direction = &quot;asc&quot;  },
+        new SortOption { FieldName = &quot;UpdatedOn&quot;, Direction = &quot;desc&quot; }
+    },
+
+    // Pagination
+    Skip = 0,
+    Take = 50
+};
+
+Result&lt;PagedResponse&lt;List&lt;RecordModel&gt;&gt;&gt; page = await _pi.GetOperations(opts);
+
+page.IfSuccess(p =&gt;
+{
+    Console.WriteLine($&quot;Total: {p.Total}&quot;);
+    foreach (var record in p.Data)
+        Console.WriteLine(record.Name);
+});
+</code></pre>
+<h3 id="supported-filter-operators">Supported filter operators</h3>
+<table>
+<thead>
+<tr>
+<th>Operator</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>=</code></td>
+<td>Equal</td>
+</tr>
+<tr>
+<td><code>!=</code></td>
+<td>Not equal</td>
+</tr>
+<tr>
+<td><code>&gt;</code></td>
+<td>Greater than</td>
+</tr>
+<tr>
+<td><code>&lt;</code></td>
+<td>Less than</td>
+</tr>
+<tr>
+<td><code>&gt;=</code></td>
+<td>Greater than or equal</td>
+</tr>
+<tr>
+<td><code>&lt;=</code></td>
+<td>Less than or equal</td>
+</tr>
+<tr>
+<td><code>like</code></td>
+<td>String pattern match</td>
+</tr>
+</tbody></table>
+<p><code>FilterGroup.Operation</code> accepts <code>&quot;and&quot;</code> or <code>&quot;or&quot;</code>. Groups can be nested by placing a child <code>FilterGroup</code> inside <code>Children</code>.</p>
+<hr>
+<h2 id="error-handling">Error Handling</h2>
+<p>Public methods return <code>Result&lt;T&gt;</code> for normal API and validation failures. Two error types are surfaced through failed results:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ProblemDetailsException</code></td>
+<td>The API returned a non-2xx HTTP status. Wraps a <code>ProblemDetailsModel</code> with <code>Type</code>, <code>Title</code>, <code>Status</code>, <code>Detail</code>, and <code>Instance</code>.</td>
+</tr>
+<tr>
+<td><code>Exception</code> / <code>NoNullAllowedException</code></td>
+<td>Client-side validation failed before the request was sent (missing <code>Name</code>, unknown schema field)</td>
+</tr>
+</tbody></table>
+<pre><code class="language-csharp">var result = await _pi.SaveOperation(operation);
+
+result.Match(
+    success: saved =&gt; Console.WriteLine($&quot;Saved: {saved.Id}&quot;),
+    fail: ex =&gt;
+    {
+        if (ex is ProblemDetailsException pde)
+            Console.WriteLine($&quot;API error {pde.ProblemDetails.Status}: {pde.ProblemDetails.Detail}&quot;);
+        else
+            Console.WriteLine($&quot;Validation error: {ex.Message}&quot;);
+    });
+</code></pre>
+<hr>
+<h2 id="architecture-notes">Architecture Notes</h2>
+<ul>
+<li><strong>Schema caching</strong> — <code>RecordSchemaDefinition</code> and <code>MetadataSchemaDefinition</code> objects are fetched once per type name and cached in thread-safe <code>ConcurrentDictionary</code> instances on the singleton client. Schema changes in the API require a process restart to take effect.</li>
+<li><strong>Named <code>HttpClient</code></strong> — The SDK creates a single named HTTP client (<code>__ProductionIntelligenceClient__</code>) via <code>IHttpClientFactory</code>. The base address and <code>Authorization</code> header are configured once at startup from <code>ProductionIntelligenceOptions</code>.</li>
+<li><strong>Realtime reconnect / resubscribe</strong> — <code>IProductionIntelligenceRealtimeService</code> wraps a SignalR <code>HubConnection</code> with a <strong>retry-forever</strong> reconnect policy and re-registers every active subscription (container, record, entity, event) on each reconnect, isolating individual re-register failures. It also retries the initial connect, restarts on an unexpected full close, and caches the latest container/record image per path (accumulating container children) so a new subscriber is replayed the current value immediately instead of waiting for the next push.</li>
+<li><strong>Batch upsert</strong> — <code>AddStates</code>, <code>AddRejectReasons</code>, and <code>AddOperators</code> perform batch upserts (<code>PUT /metadata/batch</code>). Include <code>Id</code> and <code>VersionId</code> on entries to update existing records; omit them (or use empty values) to create new ones.</li>
+<li><strong>Client-side record validation</strong> — <code>Save*</code> methods fetch the matching record schema, set <code>RecordSchemaId</code> when it is empty, require <code>Name</code>, and reject extended fields that are not defined by the matching schema.</li>
+<li><strong>Webhook key caching</strong> — <code>GetContent&lt;T&gt;</code> fetches the webhook public key on first use and reuses it for later decrypt operations on the singleton client.</li>
+</ul>
+</body></html>
