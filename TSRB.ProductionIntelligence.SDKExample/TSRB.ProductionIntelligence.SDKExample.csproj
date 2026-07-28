@@ -8,8 +8,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <PackageReference Include="TSRB.ConsoleUI" Version="1.4.136.683" />
-      <PackageReference Include="TSRB.ProductionIntelligence.Sdk" Version="1.4.136.683" />
+      <ProjectReference Include="..\..\..\src\TSRB.ProductionIntelligence.Sdk\TSRB.ProductionIntelligence.Sdk.csproj" />
+      <ProjectReference Include="..\..\..\TSRBLibs\TSRB.ConsoleUI\TSRB.ConsoleUI.csproj" />
     </ItemGroup>
 
 </Project>

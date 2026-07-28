@@ -27,6 +27,9 @@ public class LoginOperatorToResourceCommand : AsyncCommand
             return;
         }
         
+        Console.Write("Resource: ");
+        Console.WriteLine(JsonUtils.Serialize(resource.Value, true));
+        
         var operatorName = BlockControlFactory.GetStringControl("Operator Name");
         operatorName.Display();
         
@@ -36,7 +39,10 @@ public class LoginOperatorToResourceCommand : AsyncCommand
             return;
         }
         
-        var resp = await _client.LoginOperatorToResource(resource.Value.Uid, operator1.Value.Id, DateTime.UtcNow);
+        Console.Write("Operator: ");
+        Console.WriteLine(JsonUtils.Serialize(operator1.Value, true));
+        
+        var resp = await _client.LoginOperatorToResource(resource.Value!.Uid, operator1.Value!.Id, DateTime.UtcNow);
         if (resp.IsErrorResult())
         {
             return;

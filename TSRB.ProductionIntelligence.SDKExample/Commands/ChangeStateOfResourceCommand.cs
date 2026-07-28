@@ -35,11 +35,15 @@ public class ChangeStateOfResourceCommand : AsyncCommand
             return;
         }
         
+        Console.WriteLine("Sending event");
         var resp = await _client.ChangeStateOfResource(resource.Value.Uid, state.Value.Id, DateTime.UtcNow);
+        Console.WriteLine("Received response");
         if (resp.IsErrorResult())
         {
             return;
         }
+        
+        Console.WriteLine("Received response");
         
         Console.WriteLine(JsonUtils.Serialize(resp.Value, true));
         Console.WriteLine();

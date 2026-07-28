@@ -20,15 +20,6 @@ public class AddOperatorsCommand : AsyncCommand
     
     public override async Task ExecuteAsync()
     {
-        var resourceId = BlockControlFactory.GetStringControl("Resource Id");
-        resourceId.Display();
-        
-        var resource = await _client.GetResourceById(ResourceId.Parse( resourceId.Value));
-        if (resource.IsErrorResult())
-        {
-            return;
-        }
-
         var operators = new List<MetadataModel>();
         while (true)
         {

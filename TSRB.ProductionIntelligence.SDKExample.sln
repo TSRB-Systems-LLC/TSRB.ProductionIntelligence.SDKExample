@@ -2,6 +2,16 @@
 Microsoft Visual Studio Solution File, Format Version 12.00
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TSRB.ProductionIntelligence.SDKExample", "TSRB.ProductionIntelligence.SDKExample\TSRB.ProductionIntelligence.SDKExample.csproj", "{0A617F57-4659-47D5-99F1-1A8094339531}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TSRB.ProductionIntelligence.Sdk", "..\..\src\TSRB.ProductionIntelligence.Sdk\TSRB.ProductionIntelligence.Sdk.csproj", "{A14B0AA2-DB9D-499B-A00B-84898806E462}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TSRB.Common", "..\..\TSRBLibs\TSRB.Common\TSRB.Common.csproj", "{E46C17B8-283A-4A2D-992A-574A03540AA2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TSRB.ProductionIntelligence.Common", "..\..\src\TSRB.ProductionIntelligence.Common\TSRB.ProductionIntelligence.Common.csproj", "{DABF91C9-DD0C-4513-84D8-6AED4D9B787D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TSRB.ProductionIntelligence.Data.Common", "..\..\src\TSRB.ProductionIntelligence.Data.Common\TSRB.ProductionIntelligence.Data.Common.csproj", "{BAE2FE11-D2E1-4E92-8240-62CC8AC6AD88}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TSRB.ConsoleUI", "..\..\TSRBLibs\TSRB.ConsoleUI\TSRB.ConsoleUI.csproj", "{28FFC606-F752-46C6-8484-D13A69746C65}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -12,6 +22,26 @@ Global
 		{0A617F57-4659-47D5-99F1-1A8094339531}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{0A617F57-4659-47D5-99F1-1A8094339531}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{0A617F57-4659-47D5-99F1-1A8094339531}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A14B0AA2-DB9D-499B-A00B-84898806E462}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A14B0AA2-DB9D-499B-A00B-84898806E462}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A14B0AA2-DB9D-499B-A00B-84898806E462}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A14B0AA2-DB9D-499B-A00B-84898806E462}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E46C17B8-283A-4A2D-992A-574A03540AA2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E46C17B8-283A-4A2D-992A-574A03540AA2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E46C17B8-283A-4A2D-992A-574A03540AA2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E46C17B8-283A-4A2D-992A-574A03540AA2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DABF91C9-DD0C-4513-84D8-6AED4D9B787D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DABF91C9-DD0C-4513-84D8-6AED4D9B787D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DABF91C9-DD0C-4513-84D8-6AED4D9B787D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DABF91C9-DD0C-4513-84D8-6AED4D9B787D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BAE2FE11-D2E1-4E92-8240-62CC8AC6AD88}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BAE2FE11-D2E1-4E92-8240-62CC8AC6AD88}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BAE2FE11-D2E1-4E92-8240-62CC8AC6AD88}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BAE2FE11-D2E1-4E92-8240-62CC8AC6AD88}.Release|Any CPU.Build.0 = Release|Any CPU
+		{28FFC606-F752-46C6-8484-D13A69746C65}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{28FFC606-F752-46C6-8484-D13A69746C65}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{28FFC606-F752-46C6-8484-D13A69746C65}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{28FFC606-F752-46C6-8484-D13A69746C65}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 	EndGlobalSection

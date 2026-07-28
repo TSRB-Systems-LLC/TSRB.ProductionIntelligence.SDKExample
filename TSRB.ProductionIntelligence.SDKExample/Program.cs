@@ -39,6 +39,7 @@ namespace TSRB.ProductionIntelligence.SDKExample
             var serviceProvider = sc.BuildServiceProvider();
 
             var client = serviceProvider.GetRequiredService<IProductionIntelligenceClient>();
+            var realtimeService = serviceProvider.GetRequiredService<IProductionIntelligenceRealtimeService>();
 
             var sdkMenu = new TextMenuControl("Production Intelligence SDK Examples", "Select a api request to run",
                 ConsoleColor.Cyan);
@@ -74,6 +75,10 @@ namespace TSRB.ProductionIntelligence.SDKExample
             sdkMenu.AddCommandItem("28", "Save Operation", new SaveOperationCommand(client));
             sdkMenu.AddCommandItem("29", "Save Part", new SavePartCommand(client));
             sdkMenu.AddCommandItem("30", "Create Webhook", new CreateWebhookCommand(client));
+            sdkMenu.AddCommandItem("31", "Connect To Realtime And Navigate Containers",
+                new RealtimeNavigationCommand(realtimeService));
+            sdkMenu.AddCommandItem("32", "Get Current Event Of Type For Resource",
+                new GetCurrentEventForResourceCommand(client));
             sdkMenu.AddCommandItem("q", "Exit", new ActionCommand(() => exit = true));
 
             while (!exit)
